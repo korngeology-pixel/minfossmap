@@ -3,76 +3,25 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>MinFoss Map</title>
+  <title>MinFoss Map（鉱物・化石マップ）</title>
 
-  <!-- Leaflet (local vendor files) -->
-  <link rel="stylesheet" href="vendor/leaflet.css" />
-  <link rel="stylesheet" href="style.css" />
+  <!-- Leaflet CSS (ローカル vendor に置いてある前提) -->
+  <link rel="stylesheet" href="./vendor/css/leaflet.css" />
+
+  <!-- サイト CSS -->
+  <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <button id="sidebarToggle" class="hamburger" aria-label="サイドバー切替">☰</button>
-    <h1>MinFoss Map</h1>
-    <div class="mode-controls">
-      <button id="modeAll" class="mode-btn active">全表示</button>
-      <button id="modeMineral" class="mode-btn">鉱物</button>
-      <button id="modeFossil" class="mode-btn">化石</button>
-    </div>
+  <header>
+    <strong>MinFoss Map</strong>
   </header>
 
-  <div id="app">
-    <aside id="sidebar" class="sidebar closed" aria-hidden="true">
-      <div class="sidebar-header">
-        <h2>産地一覧</h2>
-        <button id="closeSidebar" class="close-btn" aria-label="閉じる">✕</button>
-      </div>
-      <div id="markerList" class="marker-list"></div>
-    </aside>
+  <div id="map" style="height:100vh;"></div>
 
-    <main id="mapWrap" class="map-wrap">
-      <div id="map" tabindex="0" role="application" aria-label="地図"></div>
+  <!-- Leaflet JS (ローカル vendor に置いてある前提) -->
+  <script src="./vendor/js/leaflet.js"></script>
 
-      <button id="addPinBtn" class="add-pin" title="ピン追加">＋</button>
-      <button id="locBtn" class="loc-btn" title="現在地へ">📍</button>
-
-      <div id="legend" class="legend">
-        <div><img src="images/marker-icon-red.png" alt="" /> 鉱物</div>
-        <div><img src="images/marker-icon-blue.png" alt="" /> 化石</div>
-        <div><img src="images/marker-icon-violet.png" alt="" /> 両方</div>
-      </div>
-    </main>
-  </div>
-
-  <!-- Modal (hidden) -->
-  <div id="modalWrap" class="modal-back hidden" role="dialog" aria-modal="true" aria-hidden="true">
-    <div class="modal">
-      <h3 id="modalTitle">ピン情報</h3>
-      <form id="pinForm">
-        <label for="inputTitle">場所名</label>
-        <input id="inputTitle" name="title" type="text" placeholder="例：○○産地" required />
-
-        <label for="inputNotes">備考</label>
-        <textarea id="inputNotes" name="notes" placeholder="任意のメモ"></textarea>
-
-        <div class="items-section">
-          <h4>登録する鉱物・化石</h4>
-          <div id="itemsContainer"></div>
-          <button id="addItemBtn" type="button">種類を追加</button>
-        </div>
-
-        <div class="form-actions">
-          <button id="saveBtn" type="submit">保存</button>
-          <button id="cancelBtn" type="button">キャンセル</button>
-          <button id="deleteBtn" type="button" class="danger hidden">削除</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Leaflet JS (local vendor) -->
-  <script src="vendor/leaflet.js"></script>
-
-  <!-- App script (module) -->
-  <script type="module" src="script.js"></script>
+  <!-- アプリ本体（module） -->
+  <script type="module" src="./script.js" defer></script>
 </body>
 </html>
