@@ -1,12 +1,22 @@
-// module script
+// script.js (type="module")
+// GitHub Pages 用に相対パスを調整したバージョン
+// firebase と Firestore はブラウザ用モジュールCDNを使用
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-app.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
 import {
-  getFirestore, collection, addDoc, doc, updateDoc, deleteDoc,
-  onSnapshot, query, orderBy, serverTimestamp
-} from "https://www.gstatic.com/firebasejs/12.5.0/firebase-firestore.js";
+  getFirestore,
+  collection,
+  addDoc,
+  deleteDoc,
+  doc,
+  updateDoc,
+  onSnapshot,
+  query,
+  orderBy,
+  serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
 
-// Firebase config - replace with your project values if needed
+// Firebase 設定（既にお知らせの値をそのまま使用）
 const firebaseConfig = {
   apiKey: "AIzaSyBf-QtcQW5L34YNV3wQX65dKqBxGRIF2V4",
   authDomain: "minfoss-map.firebaseapp.com",
@@ -17,396 +27,223 @@ const firebaseConfig = {
   measurementId: "G-7YSSNLNWVV"
 };
 
+// 初期化
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
-// DOM
-const sidebar = document.getElementById('sidebar');
-const sidebarToggle = document.getElementById('sidebarToggle');
-const closeSidebar = document.getElementById('closeSidebar');
-const markerListEl = document.getElementById('markerList');
-const addPinBtn = document.getElementById('addPinBtn');
-const locBtn = document.getElementById('locBtn');
-const modeAll = document.getElementById('modeAll');
-const modeMineral = document.getElementById('modeMineral');
-const modeFossil = document.getElementById('modeFossil');
+// アイコン（images フォルダ内のファイル名はそのまま使う想定）
+const icons = {
+  "鉱物": L.icon({
+    iconUrl: './images/marker-icon-red.png',
+    iconRetinaUrl: './images/marker-icon-2x.png',
+    shadowUrl: './images/marker-shadow.png',
+    iconSize: [25,41],
+    iconAnchor: [12,41],
+    popupAnchor: [0,-41]
+  }),
+  "化石": L.icon({
+    iconUrl: './images/marker-icon-blue.png',
+    iconRetinaUrl: './images/marker-icon-2x.png',
+    shadowUrl: './images/marker-shadow.png',
+    iconSize: [25,41],
+    iconAnchor: [12,41],
+    popupAnchor: [0,-41]
+  }),
+  "両方": L.icon({
+    iconUrl: './images/marker-icon-violet.png',
+    iconRetinaUrl: './images/marker-icon-2x.png',
+    shadowUrl: './images/marker-shadow.png',
+    iconSize: [25,41],
+    iconAnchor: [12,41],
+    popupAnchor: [0,-41]
+  }),
+  "default": L.icon({
+    iconUrl: './images/marker-icon-blue.png',
+    iconRetinaUrl: './images/marker-icon-2x.png',
+    shadowUrl: './images/marker-shadow.png',
+    iconSize: [25,41],
+    iconAnchor: [12,41],
+    popupAnchor: [0,-41]
+  })
+};
 
-const modalWrap = document.getElementById('modalWrap');
-const pinForm = document.getElementById('pinForm');
-const modalTitle = document.getElementById('modalTitle');
-const inputTitle = document.getElementById('inputTitle');
-const inputNotes = document.getElementById('inputNotes');
-const itemsContainer = document.getElementById('itemsContainer');
-const addItemBtn = document.getElementById('addItemBtn');
-const saveBtn = document.getElementById('saveBtn');
-const cancelBtn = document.getElementById('cancelBtn');
-const deleteBtn = document.getElementById('deleteBtn');
+// 日本限定の bounds
+const japanBounds = L.latLngBounds(
+  L.latLng(20.0, 122.0),
+  L.latLng(46.0, 154.0)
+);
 
-let currentMode = "all"; // all | 鉱物 | 化石
-let currentEdit = null; // { id, docData }
-let tempLatLng = null;
-
-// Marker icons
-const ICON_PATH = 'images';
-const iconRed = L.icon({ iconUrl: `${ICON_PATH}/marker-icon-red.png`, iconSize: [25,41], iconAnchor:[12,41], popupAnchor:[0,-41], shadowUrl:`${ICON_PATH}/marker-shadow.png`});
-const iconBlue = L.icon({ iconUrl: `${ICON_PATH}/marker-icon-blue.png`, iconSize: [25,41], iconAnchor:[12,41], popupAnchor:[0,-41], shadowUrl:`${ICON_PATH}/marker-shadow.png`});
-const iconVio = L.icon({ iconUrl: `${ICON_PATH}/marker-icon-violet.png`, iconSize: [25,41], iconAnchor:[12,41], popupAnchor:[0,-41], shadowUrl:`${ICON_PATH}/marker-shadow.png`});
-
-// Japan bounds
-const japanBounds = L.latLngBounds([20.0,122.0],[46.0,154.0]);
-
-// init map
+// 地図初期化（日本全体が見える初期表示）
 const map = L.map('map', {
-  center: [36.0,138.0],
+  center: [36.0, 138.0],
   zoom: 5,
   minZoom: 5,
   maxZoom: 13,
   maxBounds: japanBounds,
   maxBoundsViscosity: 1.0,
   worldCopyJump: false,
-  attributionControl: false
+  noWrap: true
 });
+
+// タイル（OSM Japan：日本語地図）
 L.tileLayer("https://tile.openstreetmap.jp/{z}/{x}/{y}.png", {
+  attribution:
+    '&copy; <a href="https://www.openstreetmap.org/">OpenStreetMap</a> contributors | 日本語地図：<a href="https://tile.openstreetmap.jp/">OSM Japan</a>',
   maxZoom: 18,
   minZoom: 5,
-  bounds: japanBounds,
-  attribution: '&copy; OpenStreetMap contributors'
+  noWrap: true,
+  bounds: japanBounds
 }).addTo(map);
 
-// Firestore
+// マーカー重複を避ける Map
+const markerMap = new Map();
+
+// Firestore コレクション準備
 const pinsCol = collection(db, "pins");
-const pinsQuery = query(pinsCol, orderBy("createdAt","desc"));
-const markerMap = new Map(); // id -> { marker, data }
+const pinsQuery = query(pinsCol, orderBy("createdAt", "desc"));
 
-// helpers
-function showSidebar(open){
-  if(open){
-    sidebar.classList.remove('closed');
-    sidebar.setAttribute('aria-hidden','false');
-  } else {
-    sidebar.classList.add('closed');
-    sidebar.setAttribute('aria-hidden','true');
-  }
-}
-
-function openModalForNew(latlng){
-  currentEdit = null;
-  tempLatLng = latlng;
-  modalTitle.textContent = "新規ピン作成";
-  inputTitle.value = "";
-  inputNotes.value = "";
-  itemsContainer.innerHTML = "";
-  addItemRow();
-  deleteBtn.classList.add('hidden');
-  modalWrap.classList.remove('hidden');
-  modalWrap.setAttribute('aria-hidden','false');
-}
-
-function openModalForEdit(id, data){
-  currentEdit = id;
-  tempLatLng = { lat: data.lat, lng: data.lng };
-  modalTitle.textContent = "ピン編集";
-  inputTitle.value = data.title || "";
-  inputNotes.value = data.notes || "";
-  itemsContainer.innerHTML = "";
-  const arr = Array.isArray(data.items) ? data.items : [];
-  if(arr.length === 0) addItemRow();
-  arr.forEach(it => addItemRow(it));
-  deleteBtn.classList.remove('hidden');
-  modalWrap.classList.remove('hidden');
-  modalWrap.setAttribute('aria-hidden','false');
-}
-
-function closeModal(){
-  modalWrap.classList.add('hidden');
-  modalWrap.setAttribute('aria-hidden','true');
-  currentEdit = null;
-  tempLatLng = null;
-}
-
-function addItemRow(item){
-  const row = document.createElement('div');
-  row.className = 'item-row';
-  const name = document.createElement('input');
-  name.type = 'text';
-  name.placeholder = '種類名（例：水晶）';
-  name.value = item ? (item.name || "") : "";
-  const select = document.createElement('select');
-  select.className = 'small-type';
-  const opt1 = new Option('鉱物','鉱物');
-  const opt2 = new Option('化石','化石');
-  select.add(opt1); select.add(opt2);
-  if(item && item.type) select.value = item.type;
-  const note = document.createElement('input');
-  note.type = 'text';
-  note.placeholder = '備考（任意）';
-  note.value = item ? (item.note || "") : "";
-  const removeBtn = document.createElement('button');
-  removeBtn.type = 'button';
-  removeBtn.textContent = '削除';
-  removeBtn.onclick = () => row.remove();
-  row.appendChild(name);
-  row.appendChild(select);
-  row.appendChild(note);
-  row.appendChild(removeBtn);
-  itemsContainer.appendChild(row);
-}
-
-// compute marker icon from items
-function chooseIconByItems(items){
-  let hasMineral=false, hasFossil=false;
-  (items||[]).forEach(it=>{
-    if(it.type === '鉱物') hasMineral = true;
-    if(it.type === '化石') hasFossil = true;
-  });
-  if(hasMineral && hasFossil) return iconVio;
-  if(hasMineral) return iconRed;
-  return iconBlue;
-}
-
-function buildPopupHtml(data){
-  const title = data.title || '（名称なし）';
-  const notes = data.notes || '';
-  const fav = data.favorite ? '⭐' : '';
-  let html = `<div style="min-width:180px"><strong>${escapeHtml(title)} ${fav}</strong><div style="font-size:12px;color:#444">${escapeHtml(notes)}</div><hr style="margin:6px 0"/>`;
-  const items = data.items || [];
-  html += `<div style="font-size:13px">`;
-  items.forEach(it=>{
-    html += `<div>・${escapeHtml(it.name||'')} <small style="color:#666">[${escapeHtml(it.type||'')}] ${escapeHtml(it.note||'')}</small></div>`;
-  });
-  html += `</div><hr style="margin:6px 0"/>`;
-  html += `<div style="text-align:right"><button data-action="edit" data-id="${data._id||''}">編集</button> <button data-action="fav" data-id="${data._id||''}">${data.favorite ? '★' : '☆'}</button></div>`;
-  html += `</div>`;
-  return html;
-}
-
-function escapeHtml(s){ if(!s) return ''; return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;'); }
-
-// Firestore realtime
+// Firestore のリアルタイム監視
 onSnapshot(pinsQuery, (snapshot) => {
-  snapshot.docChanges().forEach(async (change) => {
-    const id = change.doc.id;
-    const data = change.doc.data();
-    data._id = id;
-    if(change.type === 'added' || change.type === 'modified'){
-      // remove old marker if exists
-      if(markerMap.has(id)){
-        const old = markerMap.get(id);
-        if(old.marker) map.removeLayer(old.marker);
-        markerMap.delete(id);
-      }
-      // ensure lat/lng present
-      if(typeof data.lat !== 'number' || typeof data.lng !== 'number') return;
-      // icon decision
-      const icon = chooseIconByItems(data.items || []);
+  snapshot.docChanges().forEach((change) => {
+    const docSnap = change.doc;
+    const id = docSnap.id;
+    const data = docSnap.data();
+
+    if (change.type === "added") {
+      if (markerMap.has(id)) return;
+      if (!data || typeof data.lat !== "number" || typeof data.lng !== "number") return;
+
+      const title = data.title || "（名称なし）";
+      const desc = data.desc || "";
+      const type = data.type || "化石";
+      const collectible = !!data.collectible;
+
+      const icon = icons[type] || icons["default"];
+
+      const popupHtml = `<div style="min-width:180px;">
+        <strong>${escapeHtml(title)}</strong><br>
+        ${escapeHtml(desc)}<br>
+        種類: ${escapeHtml(type)}<br>
+        採集: ${collectible ? "可能" : "不可"}
+      </div>`;
+
       const m = L.marker([data.lat, data.lng], { icon }).addTo(map);
-      const popupHtml = buildPopupHtml(data);
-      m.bindPopup(popupHtml, { maxWidth:320 });
+      m.bindPopup(popupHtml);
+      markerMap.set(id, m);
 
-      // attach click listener for popup button actions
-      m.on('popupopen', (e)=>{
-        const container = e.popup.getElement();
-        if(!container) return;
-        container.querySelectorAll('button[data-action]').forEach(btn=>{
-          btn.addEventListener('click', async (ev)=>{
-            const act = btn.getAttribute('data-action');
-            const did = btn.getAttribute('data-id') || id;
-            if(act === 'edit'){
-              openModalForEdit(did, data);
-            } else if(act === 'fav'){
-              try {
-                await updateDoc(doc(db,'pins',did), { favorite: !data.favorite });
-              } catch(err){ console.error(err); alert('お気に入り切替失敗'); }
-            }
-          });
-        });
-      });
-
-      // contextmenu (right-click) = delete prompt
-      m.on('contextmenu', async ()=>{
-        if(confirm('このピンを削除しますか？（元に戻せません）')){
+      // 右クリック(コンテキストメニュー)で削除 / 編集（簡易）
+      m.on("contextmenu", async () => {
+        const action = prompt("操作を入力してください：delete / edit / cancel", "cancel");
+        if (!action) return;
+        if (action.toLowerCase() === "delete") {
+          if (!confirm(`ピン「${title}」を削除しますか？（元に戻せません）`)) return;
           try {
-            await deleteDoc(doc(db,'pins',id));
-          } catch(err){ console.error(err); alert('削除失敗'); }
+            map.removeLayer(m);
+            markerMap.delete(id);
+            await deleteDoc(doc(db, "pins", id));
+            console.log("削除しました:", id);
+          } catch (err) {
+            console.error("削除エラー:", err);
+            alert("削除に失敗しました。コンソールを確認してください。");
+          }
+        } else if (action.toLowerCase() === "edit") {
+          try {
+            const newTitle = prompt("新しいタイトルを入力してください", title);
+            if (newTitle === null) return;
+            const newDesc = prompt("新しい説明を入力してください", desc) || "";
+            const newType = prompt("種別を入力（鉱物 / 化石 / 両方）", type) || type;
+            const newCollectible = confirm("採集可能ですか？ OK=はい");
+
+            const updateData = {
+              title: newTitle,
+              desc: newDesc,
+              type: newType,
+              collectible: newCollectible
+            };
+            await updateDoc(doc(db, "pins", id), updateData);
+            // onSnapshot が反映してくれる
+          } catch (err) {
+            console.error("編集エラー:", err);
+            alert("編集に失敗しました。");
+          }
         }
       });
-
-      markerMap.set(id,{ marker:m, data });
     }
 
-    if(change.type === 'removed'){
-      if(markerMap.has(id)){
-        const obj = markerMap.get(id);
-        if(obj.marker) map.removeLayer(obj.marker);
+    if (change.type === "removed") {
+      if (markerMap.has(id)) {
+        const m = markerMap.get(id);
+        map.removeLayer(m);
         markerMap.delete(id);
       }
     }
-  });
 
-  refreshSidebar();
-}, (err)=> {
-  console.error('onSnapshot error', err);
-  alert('Firestore エラー。コンソールを確認してください。');
+    if (change.type === "modified") {
+      // 単純化のため、削除して再追加（確実で簡潔）
+      if (markerMap.has(id)) {
+        const m = markerMap.get(id);
+        map.removeLayer(m);
+        markerMap.delete(id);
+      }
+      const data2 = change.doc.data();
+      if (data2 && typeof data2.lat === "number" && typeof data2.lng === "number") {
+        const icon2 = icons[data2.type] || icons["default"];
+        const m2 = L.marker([data2.lat, data2.lng], { icon: icon2 }).addTo(map);
+        const popupHtml2 = `<div style="min-width:180px;"><strong>${escapeHtml(data2.title || "（名称なし）")}</strong><br>${escapeHtml(data2.desc || "")}<br>種類: ${escapeHtml(data2.type || "")}</div>`;
+        m2.bindPopup(popupHtml2);
+        markerMap.set(id, m2);
+      }
+    }
+  });
+}, (err) => {
+  console.error("onSnapshot error:", err);
+  alert("Firestore の読み取りでエラーが発生しました。コンソールを確認してください。");
 });
 
-// sidebar refresh
-function refreshSidebar(){
-  markerListEl.innerHTML = '';
-  // loop sorted by createdAt via markerMap (order maintained by Firestore query)
-  const arr = Array.from(markerMap.values());
-  arr.forEach(obj=>{
-    const d = obj.data;
-    // filter by mode
-    if(currentMode === '鉱物'){
-      const has = (d.items||[]).some(i=>i.type === '鉱物');
-      if(!has) return;
-    } else if(currentMode === '化石'){
-      const has = (d.items||[]).some(i=>i.type === '化石');
-      if(!has) return;
-    }
-    const el = document.createElement('div');
-    el.className = 'marker-item';
-    const left = document.createElement('div');
-    left.innerHTML = `<h4>${escapeHtml(d.title||'（名称なし）')}</h4><small>${escapeHtml(d.notes||'')}</small>`;
-    const right = document.createElement('div');
-    right.innerHTML = d.favorite ? '⭐' : '';
-    el.appendChild(left);
-    el.appendChild(right);
-    el.addEventListener('click', () => {
-      if(obj.marker){
-        map.setView(obj.marker.getLatLng(), 10);
-        obj.marker.openPopup();
-      }
+// 地図クリックでピン追加（日本国内に限定）
+map.on("click", async (e) => {
+  const lat = e.latlng.lat;
+  const lng = e.latlng.lng;
+
+  // 日本領域チェック
+  if (!isInJapan(lat, lng)) {
+    alert("日本国内にのみピンを追加できます。");
+    return;
+  }
+
+  const title = prompt("鉱物/化石の名前を入力してください（例：水晶）", "");
+  if (title === null || title.trim() === "") return;
+  const desc = prompt("説明・採集情報（任意）を入力してください", "") || "";
+  const typeInput = prompt("種別を入力してください（鉱物 / 化石 / 両方）", "鉱物");
+  const type = (typeInput && (typeInput === "鉱物" || typeInput === "化石" || typeInput === "両方")) ? typeInput : "鉱物";
+  const collectible = confirm("採集可能ですか？ OK=はい");
+
+  try {
+    await addDoc(pinsCol, {
+      lat,
+      lng,
+      title,
+      desc,
+      type,
+      collectible,
+      createdAt: serverTimestamp()
     });
-    markerListEl.appendChild(el);
-  });
+  } catch (err) {
+    console.error("保存エラー:", err);
+    alert("ピンの保存に失敗しました。");
+  }
+});
+
+// ヘルパー
+function escapeHtml(str) {
+  return String(str || "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
 }
 
-// add pin from map click / long-press
-map.on('click', (e)=>{
-  const latlng = e.latlng;
-  if(!japanBounds.contains(latlng)){
-    alert('日本領内のみピン追加可能です。');
-    return;
-  }
-  openModalForNew({ lat: latlng.lat, lng: latlng.lng });
-});
-
-// mobile long-press support
-let touchTimer = null;
-map.getContainer().addEventListener('touchstart', (ev)=>{
-  if(ev.touches.length !== 1) return;
-  const touch = ev.touches[0];
-  touchTimer = setTimeout(()=>{
-    const containerPoint = map.mouseEventToContainerPoint(touch);
-    const latlng = map.containerPointToLatLng(containerPoint);
-    if(japanBounds.contains(latlng)) openModalForNew({ lat: latlng.lat, lng: latlng.lng });
-    else alert('日本領内のみピン追加可能です。');
-  }, 600);
-});
-map.getContainer().addEventListener('touchend', ()=>{ if(touchTimer) clearTimeout(touchTimer); });
-map.getContainer().addEventListener('touchmove', ()=>{ if(touchTimer) clearTimeout(touchTimer); });
-
-// addPinBtn opens center-of-map new pin
-addPinBtn.addEventListener('click', ()=>{
-  const center = map.getCenter();
-  if(!japanBounds.contains(center)){
-    map.setView([36.0,138.0],5);
-  }
-  openModalForNew({ lat: center.lat, lng: center.lng });
-});
-
-// loc button
-locBtn.addEventListener('click', ()=>{
-  if(navigator.geolocation){
-    navigator.geolocation.getCurrentPosition((pos)=>{
-      map.setView([pos.coords.latitude, pos.coords.longitude], 12);
-    }, ()=>{ alert('現在地取得に失敗しました'); });
-  } else alert('Geolocation 未対応のブラウザです');
-});
-
-// sidebar toggle
-sidebarToggle.addEventListener('click', ()=> showSidebar(!sidebar.classList.contains('closed')));
-closeSidebar.addEventListener('click', ()=> showSidebar(false));
-
-// mode buttons
-function setMode(mode){
-  currentMode = mode;
-  modeAll.classList.toggle('active', mode==='all');
-  modeMineral.classList.toggle('active', mode==='鉱物');
-  modeFossil.classList.toggle('active', mode==='化石');
-  // refresh display
-  // We remove all markers and re-add for simplicity (or toggle visibility)
-  markerMap.forEach((obj, id)=>{
-    const d = obj.data;
-    let show = true;
-    if(mode === '鉱物') show = (d.items||[]).some(i=>i.type==='鉱物');
-    if(mode === '化石') show = (d.items||[]).some(i=>i.type==='化石');
-    if(obj.marker){
-      if(show) {
-        if(!map.hasLayer(obj.marker)) obj.marker.addTo(map);
-      } else {
-        if(map.hasLayer(obj.marker)) map.removeLayer(obj.marker);
-      }
-    }
-  });
-  refreshSidebar();
+function isInJapan(lat, lng) {
+  return lat >= 20 && lat <= 46 && lng >= 122 && lng <= 154;
 }
-modeAll.addEventListener('click', ()=> setMode('all'));
-modeMineral.addEventListener('click', ()=> setMode('鉱物'));
-modeFossil.addEventListener('click', ()=> setMode('化石'));
-
-// modal interactions
-addItemBtn.addEventListener('click', ()=> addItemRow());
-cancelBtn.addEventListener('click', ()=> closeModal());
-deleteBtn.addEventListener('click', async ()=>{
-  if(!currentEdit) return;
-  if(!confirm('このピンを完全に削除しますか？（元に戻せません）')) return;
-  try{
-    await deleteDoc(doc(db,'pins',currentEdit));
-    closeModal();
-  }catch(err){ console.error(err); alert('削除失敗'); }
-});
-
-pinForm.addEventListener('submit', async (ev)=>{
-  ev.preventDefault();
-  const title = inputTitle.value.trim();
-  const notes = inputNotes.value.trim();
-  const items = [];
-  const rows = itemsContainer.querySelectorAll('.item-row');
-  rows.forEach(r=>{
-    const inputs = r.querySelectorAll('input,select');
-    if(inputs.length >= 2){
-      const name = inputs[0].value.trim();
-      const type = inputs[1].value;
-      const note = inputs[2] ? inputs[2].value.trim() : '';
-      if(name) items.push({ name, type, note });
-    }
-  });
-  if(!tempLatLng){
-    alert('位置情報がありません');
-    return;
-  }
-  const payload = {
-    title, notes, items, favorite: false, lat: tempLatLng.lat, lng: tempLatLng.lng, createdAt: serverTimestamp()
-  };
-  try{
-    if(currentEdit){
-      await updateDoc(doc(db,'pins',currentEdit), payload);
-    } else {
-      await addDoc(pinsCol, payload);
-    }
-    closeModal();
-  }catch(err){
-    console.error(err);
-    alert('保存失敗');
-  }
-});
-
-// init small: add one blank row at start
-if(itemsContainer.children.length === 0) addItemRow();
-
-// accessibility: close modal on backdrop click
-modalWrap.addEventListener('click', (e)=>{
-  if(e.target === modalWrap) closeModal();
-});
