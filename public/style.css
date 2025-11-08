@@ -1,0 +1,63 @@
+:root{
+  --topbar-h:56px;
+  --accent:#0f172a;
+  --card:#ffffff;
+}
+*{box-sizing:border-box}
+html,body,#map,#app{height:100%}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;background:#f6f7f9;color:#111}
+.topbar{
+  height:var(--topbar-h);
+  display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--accent);color:#fff;
+  position:fixed;left:0;right:0;z-index:1200;
+}
+.topbar h1{font-size:18px;margin:0}
+.hamburger{background:transparent;border:0;color:#fff;font-size:20px;padding:6px;cursor:pointer}
+.mode-controls{margin-left:auto;display:flex;gap:6px}
+.mode-btn{background:#fff1;border:1px solid rgba(255,255,255,0.18);padding:6px 10px;border-radius:6px;cursor:pointer;font-size:13px}
+.mode-btn.active{background:#fff;color:var(--accent);font-weight:600}
+
+#app{padding-top:var(--topbar-h);display:flex;height:100%}
+.sidebar{
+  width:320px;background:var(--card);box-shadow:0 2px 8px rgba(0,0,0,0.12);z-index:1100;overflow:auto;transition:transform .22s ease;
+  display:flex;flex-direction:column;
+}
+.sidebar.closed{transform:translateX(-100%);position:absolute;left:0;top:var(--topbar-h);bottom:0}
+.sidebar-header{display:flex;align-items:center;justify-content:space-between;padding:12px;border-bottom:1px solid #eee}
+.marker-list{padding:8px}
+.marker-item{padding:10px;border-bottom:1px dashed #eee;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+.marker-item h4{margin:0;font-size:14px}
+.marker-item small{color:#666;font-size:12px}
+
+.map-wrap{flex:1;position:relative}
+#map{height:calc(100vh - var(--topbar-h));width:100%}
+
+.add-pin{
+  position:fixed;right:14px;bottom:76px;background:#0b84ff;color:#fff;border:0;width:56px;height:56px;border-radius:50%;font-size:28px;display:flex;align-items:center;justify-content:center;z-index:1200;box-shadow:0 6px 18px rgba(11,132,255,0.24);cursor:pointer
+}
+.loc-btn{position:fixed;right:14px;bottom:140px;background:#fff;border:0;width:44px;height:44px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.08);z-index:1200;cursor:pointer}
+.legend{position:fixed;right:14px;bottom:14px;background:#fff;padding:8px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.08);z-index:1200;font-size:13px}
+.legend img{width:20px;height:20px;vertical-align:middle;margin-right:6px}
+
+.modal-back{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,0.32);display:flex;align-items:center;justify-content:center;z-index:1400}
+.modal-back.hidden{display:none}
+.modal{background:#fff;padding:14px;border-radius:10px;max-width:520px;width:94%;max-height:80vh;overflow:auto;box-shadow:0 8px 40px rgba(0,0,0,0.2)}
+.modal h3{margin:0 0 8px 0}
+.modal label{display:block;margin-top:10px;font-size:13px}
+.modal input[type="text"], .modal textarea{width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;margin-top:6px;font-size:14px}
+.modal textarea{min-height:80px;resize:vertical}
+.items-section h4{margin:12px 0 6px}
+.item-row{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.item-row input[type="text"]{flex:1}
+.small-type{width:110px}
+.form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.form-actions button{padding:8px 12px;border-radius:6px;border:0;cursor:pointer}
+.form-actions .danger{background:#f43; color:#fff}
+.close-btn{background:transparent;border:0;cursor:pointer;font-size:16px}
+
+/* responsive */
+@media (max-width:800px){
+  .sidebar{width:100%;max-width:360px}
+  .mode-controls{display:none}
+  .add-pin{right:12px;bottom:86px}
+}
